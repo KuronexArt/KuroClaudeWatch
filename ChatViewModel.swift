@@ -8,9 +8,7 @@ final class ChatViewModel: ObservableObject {
     @Published var isSending = false
     @Published var errorText: String?
 
-    // 워치는 속도가 중요해서 Haiku 기본. 필요하면 "claude-sonnet-5-5"로.
-    private let client = ClaudeClient(apiKey: Secrets.anthropicAPIKey,
-                                      model: "claude-haiku-5-5")
+    @Published var needsKey = KeychainStore.apiKey == nil
 
     private let systemPrompt = """
     너는 애플워치 작은 화면에서 읽히는 비서야. 한국어로 2~4문장 이내로 짧게 답해. \
@@ -22,6 +20,13 @@ final class ChatViewModel: ObservableObject {
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
+        guard let key = KeychainStore.apiKey else {
+            needsKey = true
+            errorText = "설정에서 API 키를 먼저 넣어주세요"
+            return
+        }
+        let model = UserDefaults.standard.string(forKey: "model") ?? ClaudeModel.haiku.rawValue
+        let client = ClaudeClient(apiKey: key, model: model)
 
         draft = ""
         errorText = nil

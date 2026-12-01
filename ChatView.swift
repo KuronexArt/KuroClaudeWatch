@@ -41,7 +41,14 @@ struct ChatView: View {
                 }
             }
             .navigationTitle("Claude")
+            .onAppear { vm.needsKey = KeychainStore.apiKey == nil }
+            .sheet(isPresented: $vm.needsKey) {
+                NavigationStack { SettingsView() }
+            }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { vm.reset() } label: { Image(systemName: "trash") }
                         .disabled(vm.messages.isEmpty)

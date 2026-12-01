@@ -1,16 +1,47 @@
-name: Build
-on: [push, workflow_dispatch]
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
-      - run: xcodegen generate
-      - name: Build (watchOS Simulator, unsigned)
+      - run: xcodegen
+      - name: Build (iOS app + embedded watch app)
         run: |
           set -o pipefail
-          xcodebuild -project KuroClaudeWatch.xcodeproj -scheme KuroClaudeWatch \
-            -sdk watchsimulator -configuration Debug \
-            -destination 'generic/platform=watchOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build | tail -60
+          xcodebuild -project KuroClaudeWatch.xcodeproj -scheme KuroClaude \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | grep -E "error:|warning: .*\.swift|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/KuroClaude.app
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/KuroClaude.app Payload/
+          ls Payload/KuroClaude.app/Watch || { echo "watch app not embedded"; exit 1; }
+          zip -qry KuroClaude-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KuroClaude-unsigned-ipa
+          path: KuroClaude-unsigned.ipa
+      - name: Publish to latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest KuroClaude-unsigned.ipa \
+            --title "KuroClaude (latest build)" \
+            --notes "Commit ${GITHUB_SHA::7} — 서명 안 된 IPA. Sideloadly 등으로 설치." \
+            --target "$GITHUB_SHA"

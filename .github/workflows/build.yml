@@ -1,0 +1,16 @@
+name: Build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build (watchOS Simulator, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project KuroClaudeWatch.xcodeproj -scheme KuroClaudeWatch \
+            -sdk watchsimulator -configuration Debug \
+            -destination 'generic/platform=watchOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -60
